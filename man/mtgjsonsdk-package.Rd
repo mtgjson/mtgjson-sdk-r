@@ -17,11 +17,11 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Zachary Halpern \email{zach@mtgjson.com}
+\strong{Maintainer}: Robert Pratt \email{mtgmuppet@gmail.com}
 
-Authors:
+Other contributors:
 \itemize{
-  \item Robert Pratt \email{rprat@users.noreply.github.com}
+  \item Zachary Halpern \email{zach@mtgjson.com} [contributor]
 }
 
 }
