@@ -126,6 +126,52 @@ create_test_connection <- function() {
   DBI::dbWriteTable(conn$raw(), "all_prices", prices_df)
   conn$registered_views <- c(conn$registered_views, "all_prices")
 
+  # Sealed products fixture
+  sealed_products_data <- list(
+    list(setCode = "A25", cardCount = 24L, category = "booster_box",
+         contents = '{"pack":[{"code":"draft","set":"A25"}]}',
+         identifiers = '{"tcgplayerProductId":"162583"}',
+         name = "Masters 25 Booster Box", productSize = 24L,
+         purchaseUrls = '{"tcgplayer":"https://mtgjson.com/links/example1"}',
+         releaseDate = "2018-03-16", subtype = NA_character_, uuid = "sealed-uuid-001"),
+    list(setCode = "A25", cardCount = 15L, category = "booster_pack",
+         contents = '{"card":[{"name":"Lightning Bolt","set":"A25","uuid":"card-uuid-001"}]}',
+         identifiers = '{"tcgplayerProductId":"162584"}',
+         name = "Masters 25 Booster Pack", productSize = 15L,
+         purchaseUrls = '{"tcgplayer":"https://mtgjson.com/links/example2"}',
+         releaseDate = "2018-03-16", subtype = NA_character_, uuid = "sealed-uuid-002"),
+    list(setCode = "MH2", cardCount = 12L, category = "booster_box",
+         contents = '{"pack":[{"code":"set","set":"MH2"}]}',
+         identifiers = '{"tcgplayerProductId":"249892"}',
+         name = "MH2 Set Booster Box", productSize = 30L,
+         purchaseUrls = '{"tcgplayer":"https://mtgjson.com/links/example3"}',
+         releaseDate = "2021-06-18", subtype = NA_character_, uuid = "sealed-uuid-003")
+  )
+  conn$register_table_from_list("sealed_products", sealed_products_data)
+
+  # Set decks fixture
+  set_decks_data <- list(
+    list(setCode = "A25", code = "A25_DECK1",
+         name = "Masters 25 Draft Deck", type = "Draft Deck",
+         releaseDate = "2018-03-16",
+         sealedProductUuids = '["sealed-uuid-001"]',
+         sourceSetCodes = '["A25"]',
+         mainBoard = '[{"uuid":"card-uuid-001","count":4},{"uuid":"card-uuid-003","count":2}]',
+         sideBoard = '[{"uuid":"card-uuid-002","count":1}]',
+         commander = "[]", displayCommander = "[]",
+         tokens = '[{"uuid":"token-uuid-001","count":3}]',
+         planes = "[]", schemes = "[]"),
+    list(setCode = "MH2", code = "MH2_DECK1",
+         name = "Modern Horizons 2 Theme Deck", type = "Theme Deck",
+         releaseDate = "2021-06-18",
+         sealedProductUuids = '["sealed-uuid-003"]',
+         sourceSetCodes = '["MH2"]',
+         mainBoard = '[{"uuid":"card-uuid-002","count":4}]',
+         sideBoard = "[]", commander = "[]", displayCommander = "[]",
+         tokens = "[]", planes = "[]", schemes = "[]")
+  )
+  conn$register_table_from_list("set_decks", set_decks_data)
+
   conn
 }
 
