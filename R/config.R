@@ -27,7 +27,10 @@ PARQUET_FILES <- list(
   # Prices and SKUs
   all_prices_today            = "parquet/AllPricesToday.parquet",
   all_prices                  = "parquet/AllPrices.parquet",
-  tcgplayer_skus              = "parquet/TcgplayerSkus.parquet"
+  tcgplayer_skus              = "parquet/TcgplayerSkus.parquet",
+  # Sealed products and decks
+  sealed_products             = "parquet/sealedProducts.parquet",
+  set_decks                   = "parquet/setDecks.parquet"
 )
 
 #' Mapping of logical data names to CDN JSON file paths.
@@ -64,14 +67,17 @@ IGNORED_COLUMNS <- c(
   "text", "originalText", "flavorText", "printedText",
   "identifiers", "legalities", "leadershipSkills", "purchaseUrls",
   "relatedCards", "rulings", "sourceProducts", "foreignData",
-  "translations", "toughness", "status", "format", "uris", "scryfallUri"
+  "translations", "toughness", "status", "format", "uris", "scryfallUri",
+  "contents", "tokens", "planes", "schemes", "sealedProductUuids", "sourceSetCodes"
 )
 
 #' VARCHAR columns containing JSON strings to cast to DuckDB JSON type.
 #' @noRd
 JSON_CAST_COLUMNS <- c(
   "identifiers", "legalities", "leadershipSkills", "purchaseUrls",
-  "relatedCards", "rulings", "sourceProducts", "foreignData", "translations"
+  "relatedCards", "rulings", "sourceProducts", "foreignData", "translations",
+  "contents", "tokens", "planes", "schemes", "sealedProductUuids", "sourceSetCodes",
+  "mainBoard", "sideBoard", "commander", "displayCommander"
 )
 
 #' Platform-appropriate cache directory.

@@ -63,11 +63,32 @@ Connection <- R6::R6Class("Connection",
     #' @param params Optional list of positional parameters.
     #' @return A data.frame of results.
     execute = function(sql, params = NULL) {
-      if (!is.null(params) && length(params) > 0) {
+      df <- if (!is.null(params) && length(params) > 0) {
         DBI::dbGetQuery(private$.conn, sql, params = params)
       } else {
         DBI::dbGetQuery(private$.conn, sql)
       }
+      # Coerce JSON strings to parsed R objects
+      for (col in names(df)) {
+        if (!is.character(df[[col]])) next
+        for (i in seq_len(nrow(df))) {
+          val <- df[[col]][i]
+          if (is.na(val)) next
+          ch <- substr(val, 1, 1)
+          if (ch == "{" || ch == "[") {
+            parsed <- tryCatch(jsonlite::fromJSON(val, simplifyVector = TRUE),
+                               error = function(e) NULL)
+            if (!is.null(parsed)) {
+              # Store parsed objects in a list column
+              if (!is.list(df[[col]])) {
+                df[[col]] <- as.list(df[[col]])
+              }
+              df[[col]][[i]] <- parsed
+            }
+          }
+        }
+      }
+      df
     },
 
     #' @description Execute SQL and return a single scalar value.

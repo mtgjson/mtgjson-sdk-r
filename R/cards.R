@@ -100,7 +100,15 @@ CardQuery <- R6::R6Class("CardQuery",
       if (!is.null(artist))      q$where_like("artist", paste0("%", artist, "%"))
       if (!is.null(language))    q$where_eq("language", language)
       if (!is.null(layout))      q$where_eq("layout", layout)
-      if (!is.null(is_promo))    q$where_eq("isPromo", is_promo)
+      if (!is.null(is_promo)) {
+        if (isTRUE(is_promo)) {
+          q$where_eq("isPromo", TRUE)
+        } else {
+          q$.__enclos_env__$private$.where <- c(
+            q$.__enclos_env__$private$.where,
+            "(isPromo IS NULL OR isPromo = false)")
+        }
+      }
 
       if (!is.null(colors)) {
         for (color in colors) {
