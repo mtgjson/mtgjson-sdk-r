@@ -208,7 +208,14 @@ CacheManager <- R6::R6Class("CacheManager",
         }
 
         httr2::req_perform(req, path = tmp_dest)
-        file.rename(tmp_dest, dest)
+        # file.rename() reports failure by returning FALSE (with a warning),
+        # not by raising. Turn that into an error so the caller never records
+        # a new version for a file that was not actually replaced.
+        if (!isTRUE(suppressWarnings(file.rename(tmp_dest, dest)))) {
+          stop(sprintf(
+            "Downloaded '%s' but could not move it into the cache at '%s'",
+            filename, dest))
+        }
       }, error = function(e) {
         unlink(tmp_dest)
         stop(e)

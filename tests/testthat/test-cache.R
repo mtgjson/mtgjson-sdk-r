@@ -182,3 +182,21 @@ test_that("offline mode uses cached files without contacting the CDN", {
   expect_false(cache$is_stale())
   expect_equal(cdn$count("Meta.json"), 1L) # none while offline
 })
+
+test_that("a download that cannot be moved into place is an error", {
+  cdn <- local_fake_cdn("v1")
+  dir <- new_cache_dir()
+  # Real download_file(): the mocked response stands in for the CDN.
+  cache <- CacheManager$new(cache_dir = dir)
+
+  # A non-empty directory where the file should go makes the rename fail.
+  dest <- file.path(dir, PARQUET_FILES[["cards"]])
+  dir.create(file.path(dest, "blocker"), recursive = TRUE)
+
+  expect_error(cache$ensure_parquet("cards"), "could not move it into the cache")
+  # No version was recorded for the file that was never written...
+  expect_false(file.exists(file.path(dir, "versions.json")))
+  expect_true(cache$is_stale())
+  # ...and the partial download was cleaned up.
+  expect_false(file.exists(paste0(dest, ".tmp")))
+})
