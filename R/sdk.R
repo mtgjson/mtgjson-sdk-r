@@ -42,6 +42,7 @@ MtgjsonSDK <- R6::R6Class("MtgjsonSDK",
     #' @description Check for new MTGJSON data and reset if stale.
     #' @return TRUE if data was stale and reset, FALSE otherwise.
     refresh = function() {
+      private$.cache$reset_remote_version()
       if (!private$.cache$is_stale()) return(FALSE)
       private$.conn$registered_views <- character(0)
       private$.cards       <- NULL
