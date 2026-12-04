@@ -1,4 +1,11 @@
+# Per-file version manifest kept in the cache directory. Maps each cached CDN
+# filename to the MTGJSON version it was downloaded at.
+VERSIONS_FILE <- "versions.json"
+
 #' Version-aware CDN download and local file cache manager.
+#'
+#' Checks Meta.json for version changes and re-downloads each file whose
+#' recorded version no longer matches the CDN.
 #'
 #' @noRd
 CacheManager <- R6::R6Class("CacheManager",
@@ -27,6 +34,7 @@ CacheManager <- R6::R6Class("CacheManager",
     },
 
     #' @description Fetch the current MTGJSON version from Meta.json.
+    #'   The result is cached until `reset_remote_version()` is called.
     #' @return Version string or NULL.
     remote_version = function() {
       if (!is.null(private$.remote_ver)) return(private$.remote_ver)
@@ -46,54 +54,47 @@ CacheManager <- R6::R6Class("CacheManager",
       })
     },
 
-    #' @description Check if local cache is out of date.
-    #' @return TRUE if stale, FALSE if up to date.
+    #' @description Forget the cached CDN version so the next check
+    #'   re-fetches it.
+    reset_remote_version = function() {
+      private$.remote_ver <- NULL
+      invisible(NULL)
+    },
+
+    #' @description Check if any cached data file is out of date. Files that
+    #'   are not cached are ignored (they are downloaded on demand), so an
+    #'   empty cache is never stale.
+    #' @return TRUE if a cached file is behind the CDN, FALSE if everything
+    #'   cached is up to date or the CDN version cannot be determined.
     is_stale = function() {
-      local_ver <- private$local_version()
-      if (is.null(local_ver)) return(TRUE)
       remote_ver <- self$remote_version()
       if (is.null(remote_ver)) return(FALSE)
-      local_ver != remote_ver
+      versions <- private$load_versions()
+      for (filename in c(unlist(PARQUET_FILES), unlist(JSON_FILES))) {
+        if (!identical(versions[[filename]], remote_ver) &&
+            file.exists(file.path(self$cache_dir, filename))) {
+          return(TRUE)
+        }
+      }
+      FALSE
     },
 
     #' @description Ensure a parquet file is cached locally.
     #' @param view_name Logical view name (e.g. "cards").
     #' @return Local filesystem path to the cached parquet file.
     ensure_parquet = function(view_name) {
-      filename   <- PARQUET_FILES[[view_name]]
+      filename <- PARQUET_FILES[[view_name]]
       if (is.null(filename)) stop(sprintf("Unknown parquet view: '%s'", view_name))
-      local_path <- file.path(self$cache_dir, filename)
-      if (!file.exists(local_path) || self$is_stale()) {
-        if (private$.offline) {
-          if (file.exists(local_path)) return(local_path)
-          stop(sprintf(
-            "Parquet file '%s' not cached and offline mode is enabled", filename))
-        }
-        private$download_file(filename, local_path)
-        ver <- self$remote_version()
-        if (!is.null(ver)) private$save_version(ver)
-      }
-      local_path
+      private$ensure("Parquet", filename)
     },
 
     #' @description Ensure a JSON file is cached locally.
     #' @param name Logical file name (e.g. "meta").
     #' @return Local filesystem path.
     ensure_json = function(name) {
-      filename   <- JSON_FILES[[name]]
+      filename <- JSON_FILES[[name]]
       if (is.null(filename)) stop(sprintf("Unknown JSON file: '%s'", name))
-      local_path <- file.path(self$cache_dir, filename)
-      if (!file.exists(local_path) || self$is_stale()) {
-        if (private$.offline) {
-          if (file.exists(local_path)) return(local_path)
-          stop(sprintf(
-            "JSON file '%s' not cached and offline mode is enabled", filename))
-        }
-        private$download_file(filename, local_path)
-        ver <- self$remote_version()
-        if (!is.null(ver)) private$save_version(ver)
-      }
-      local_path
+      private$ensure("JSON", filename)
     },
 
     #' @description Load and parse a JSON file (handles .gz transparently).
@@ -134,14 +135,64 @@ CacheManager <- R6::R6Class("CacheManager",
     .on_progress = NULL,
     .remote_ver  = NULL,
 
-    local_version = function() {
-      vf <- file.path(self$cache_dir, "version.txt")
-      if (file.exists(vf)) trimws(readLines(vf, n = 1, warn = FALSE))
-      else NULL
+    # Read the per-file version manifest. A missing or unreadable manifest
+    # yields an empty list, so every file is treated as unversioned.
+    load_versions = function() {
+      path <- file.path(self$cache_dir, VERSIONS_FILE)
+      if (!file.exists(path)) return(list())
+      versions <- tryCatch(
+        jsonlite::fromJSON(path, simplifyVector = FALSE),
+        error = function(e) NULL
+      )
+      if (!is.list(versions) || is.null(names(versions))) return(list())
+      versions
     },
 
-    save_version = function(version) {
-      writeLines(version, file.path(self$cache_dir, "version.txt"))
+    # Record the version a file was downloaded at. The manifest is re-read
+    # first so entries written by other processes are preserved, and replaced
+    # via a temp file so a reader never sees a partial write.
+    save_file_version = function(filename, version) {
+      path <- file.path(self$cache_dir, VERSIONS_FILE)
+      tmp  <- paste0(path, ".tmp")
+      versions <- private$load_versions()
+      versions[[filename]] <- version
+      ok <- tryCatch({
+        jsonlite::write_json(versions, tmp, auto_unbox = TRUE, pretty = TRUE)
+        file.rename(tmp, path)
+      }, error = function(e) FALSE)
+      if (!isTRUE(ok)) {
+        unlink(tmp)
+        warning("Failed to write cache version manifest")
+      }
+      invisible(NULL)
+    },
+
+    # Return the local path of a CDN file, downloading it when it is missing
+    # or when its recorded version differs from the CDN's. Staleness is
+    # tracked per file, so refreshing one file never marks the others as
+    # current.
+    ensure = function(kind, filename) {
+      local_path <- file.path(self$cache_dir, filename)
+      exists <- file.exists(local_path)
+
+      if (private$.offline) {
+        if (exists) return(local_path)
+        stop(sprintf(
+          "%s file '%s' not cached and offline mode is enabled", kind, filename))
+      }
+
+      # The version is captured before downloading: if the CDN publishes a new
+      # build mid-download the file is recorded at the older version and simply
+      # re-fetched on the next check, never mislabelled as newer.
+      remote_ver <- self$remote_version()
+      stale <- !is.null(remote_ver) &&
+        !identical(private$load_versions()[[filename]], remote_ver)
+
+      if (!exists || stale) {
+        private$download_file(filename, local_path)
+        if (!is.null(remote_ver)) private$save_file_version(filename, remote_ver)
+      }
+      local_path
     },
 
     download_file = function(filename, dest) {
